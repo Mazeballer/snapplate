@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import type { LogDate } from "@/lib/time";
 import type {
   DailyActivity,
+  DailyTotal,
   Exercise,
   HealthFactor,
   Meal,
@@ -179,15 +180,33 @@ export const supabaseDataSource: DataSource = {
     return data ? toProfile(data as ProfileRow) : null;
   },
 
-  async getMeals(from: LogDate, to: LogDate) {
+  async getDailyTotals(from: LogDate, to: LogDate) {
     const { data, error } = await createClient()
       .from("meals")
-      .select("*, meal_items(*)")
+      .select("log_date, calories")
+      .gte("log_date", from)
+      .lte("log_date", to);
+    if (error) fail("Could not load your meals", error);
+    const days = new Map<string, DailyTotal>();
+    for (const row of data ?? []) {
+      const logDate = row.log_date as string;
+      const day = days.get(logDate) ?? { logDate, calories: 0, meals: 0 };
+      day.calories += Number(row.calories);
+      day.meals += 1;
+      days.set(logDate, day);
+    }
+    return [...days.values()];
+  },
+
+  async getMeals(from: LogDate, to: LogDate, withItems = true) {
+    const { data, error } = await createClient()
+      .from("meals")
+      .select(withItems ? "*, meal_items(*)" : "*")
       .gte("log_date", from)
       .lte("log_date", to)
       .order("logged_at", { ascending: true });
     if (error) fail("Could not load your meals", error);
-    const rows = (data ?? []) as MealRow[];
+    const rows = (data ?? []) as unknown as MealRow[];
 
     // Photos live in a private bucket, so each gets a short-lived link. Links are reused until
     // shortly before they expire: it saves a request per refresh and lets the browser keep the

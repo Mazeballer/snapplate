@@ -3,7 +3,7 @@
 export const CACHE_KEY_PREFIX = "snapplate-cache-";
 export const CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 /** Bump when the shape of cached data changes, so old copies are thrown away. */
-export const CACHE_VERSION = "1";
+export const CACHE_VERSION = "2";
 
 /** One copy per account, so a second person on the same device never sees the first's data. */
 export function cacheKeyFor(userId: string): string {

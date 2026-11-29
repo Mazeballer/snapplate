@@ -80,6 +80,13 @@ export interface Profile {
   onboarded: boolean;
 }
 
+/** One day's total calories and number of meals, without the meals themselves. */
+export interface DailyTotal {
+  logDate: LogDate;
+  calories: number;
+  meals: number;
+}
+
 export interface WeightLog {
   logDate: LogDate;
   weightKg: number;

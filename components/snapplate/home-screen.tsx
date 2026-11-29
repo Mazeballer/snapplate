@@ -17,7 +17,8 @@ import { StreakChip } from "@/components/snapplate/streak-chip";
 import { WaterCard } from "@/components/snapplate/water-card";
 import { WeekStrip, type DaySummary } from "@/components/snapplate/week-strip";
 import { Button } from "@/components/ui/button";
-import { useActivity, useExercise, useMeals, useProfile, useWater } from "@/hooks/use-data";
+import { useQueryClient } from "@tanstack/react-query";
+import { mealsQueryOptions, useActivity, useDailyTotals, useExercise, useMeals, useProfile, useWater } from "@/hooks/use-data";
 import { useToday } from "@/hooks/use-today";
 import { HISTORY_DAYS } from "@/lib/constants";
 import { formatNumber } from "@/lib/format";
@@ -49,15 +50,35 @@ export function HomeScreen() {
   const [detail, setDetail] = useState<{ meal: Meal; open: boolean } | null>(null);
 
   const from = today ? addDays(today, -(HISTORY_DAYS - 1)) : null;
+  const date = today ? (picked ?? today) : null;
+  // Full meals (with ingredients) only for the week on screen and the day before it, which
+  // rollover needs. Rings and the streak use light per-day totals for the whole history.
+  const weekFrom = date ? addDays(startOfWeek(date), -1) : null;
+  const weekTo = date && today ? (addDays(startOfWeek(date), 6) > today ? today : addDays(startOfWeek(date), 6)) : null;
   const profileQuery = useProfile();
-  const mealsQuery = useMeals(from, today);
+  const mealsQuery = useMeals(weekFrom, weekTo);
+  const totalsQuery = useDailyTotals(from, today);
+
+  // Load the neighbouring weeks quietly, so paging through the week strip is instant.
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!weekFrom || !weekTo || !today || !from) return;
+    const monday = addDays(weekFrom, 1);
+    for (const offset of [-7, 7]) {
+      const start = addDays(monday, offset);
+      if (start > today || addDays(start, 6) < from) continue;
+      const end = addDays(start, 6) > today ? today : addDays(start, 6);
+      void queryClient.prefetchQuery(mealsQueryOptions(addDays(start, -1), end));
+    }
+  }, [queryClient, weekFrom, weekTo, today, from]);
   const waterQuery = useWater(from, today);
   const activityQuery = useActivity(from, today);
   const exerciseQuery = useExercise(from, today);
 
   const meals = mealsQuery.data;
   const byDate = useMemo(() => groupByDate(meals ?? []), [meals]);
-  const streak = useMemo(() => (today ? currentStreak(byDate.keys(), today) : 0), [byDate, today]);
+  const totalsByDate = useMemo(() => new Map((totalsQuery.data ?? []).map((t) => [t.logDate, t])), [totalsQuery.data]);
+  const streak = useMemo(() => (today ? currentStreak(totalsByDate.keys(), today) : 0), [totalsByDate, today]);
 
   // A new account has no profile yet: send it to the setup flow.
   const needsSetup =
@@ -66,7 +87,7 @@ export function HomeScreen() {
     if (needsSetup) router.replace("/onboarding");
   }, [needsSetup, router]);
 
-  if (profileQuery.isError || mealsQuery.isError) {
+  if (profileQuery.isError || mealsQuery.isError || totalsQuery.isError) {
     return (
       <div className="flex flex-col gap-4 pt-10">
         <EmptyState icon={CloudOff} title="Couldn't load your log">
@@ -78,6 +99,7 @@ export function HomeScreen() {
           onClick={() => {
             void profileQuery.refetch();
             void mealsQuery.refetch();
+            void totalsQuery.refetch();
           }}
         >
           Try again
@@ -87,7 +109,7 @@ export function HomeScreen() {
   }
 
   const profile = profileQuery.data;
-  if (!today || from === null || profileQuery.isPending || mealsQuery.isPending || needsSetup) {
+  if (!today || !date || from === null || profileQuery.isPending || mealsQuery.isPending || totalsQuery.isPending || needsSetup) {
     return <HomeSkeleton />;
   }
 
@@ -101,7 +123,6 @@ export function HomeScreen() {
     );
   }
 
-  const date = picked ?? today;
   const dayMeals = byDate.get(date) ?? [];
   const totals = sumMeals(dayMeals);
   const activity = activityQuery.data?.find((a) => a.logDate === date);
@@ -129,9 +150,9 @@ export function HomeScreen() {
     .join(" · ");
 
   const summaryFor = (d: LogDate): DaySummary => {
-    const list = byDate.get(d) ?? [];
-    const eaten = sumMeals(list).calories;
-    return { state: ringState(eaten, profile.calorieTarget, list.length > 0), eaten, goal: profile.calorieTarget };
+    const day = totalsByDate.get(d);
+    const eaten = day?.calories ?? 0;
+    return { state: ringState(eaten, profile.calorieTarget, (day?.meals ?? 0) > 0), eaten, goal: profile.calorieTarget };
   };
 
   const macro = (eaten: number, target: number) => ({

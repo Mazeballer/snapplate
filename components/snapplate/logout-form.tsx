@@ -16,6 +16,8 @@ export function LogoutForm() {
       onSubmit={() => {
         queryClient.clear();
         clearSavedCaches(window.localStorage);
+        // The offline cache also keeps copies of pages and data; remove them too.
+        if ("caches" in window) void caches.keys().then((names) => Promise.all(names.map((n) => caches.delete(n))));
       }}
     >
       <Button type="submit" variant="outline" size="lg" className="h-12 w-full gap-2 rounded-[18px] text-destructive">

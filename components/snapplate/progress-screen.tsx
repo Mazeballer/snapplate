@@ -142,7 +142,7 @@ export function ProgressScreen() {
   const from = today ? addDays(today, -(HISTORY_DAYS - 1)) : null;
   const profileQuery = useProfile();
   const weightsQuery = useWeightLogs();
-  const mealsQuery = useMeals(from, today);
+  const mealsQuery = useMeals(from, today, false);
 
   const meals = mealsQuery.data;
   const byDate = useMemo(() => groupByDate(meals ?? []), [meals]);

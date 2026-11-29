@@ -16,10 +16,22 @@ export function useProfile() {
 }
 
 /** Meals between two log dates. Pass null until the dates are known (they depend on "today"). */
-export function useMeals(from: LogDate | null, to: LogDate | null) {
+export function mealsQueryOptions(from: LogDate, to: LogDate, withItems = true) {
+  return { queryKey: ["meals", from, to, withItems], queryFn: () => dataSource.getMeals(from, to, withItems) } as const;
+}
+
+export function useMeals(from: LogDate | null, to: LogDate | null, withItems = true) {
   return useQuery({
-    queryKey: ["meals", from, to],
-    queryFn: () => dataSource.getMeals(from!, to!),
+    ...mealsQueryOptions(from ?? "", to ?? "", withItems),
+    enabled: from !== null && to !== null,
+  });
+}
+
+/** Calories and meal count per day. Starts with "meals", so saving a meal refreshes it too. */
+export function useDailyTotals(from: LogDate | null, to: LogDate | null) {
+  return useQuery({
+    queryKey: ["meals", "daily", from, to],
+    queryFn: () => dataSource.getDailyTotals(from!, to!),
     enabled: from !== null && to !== null,
   });
 }

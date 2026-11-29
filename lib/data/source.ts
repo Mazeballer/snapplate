@@ -1,5 +1,6 @@
 import type { LogDate } from "@/lib/time";
 import type {
+  DailyTotal,
   DailyActivity,
   Exercise,
   ExerciseInput,
@@ -27,7 +28,9 @@ export interface SaveProfileInput {
 export interface DataSource {
   getProfile(): Promise<Profile | null>;
   /** Meals logged on or between two log dates (inclusive), oldest first. */
-  getMeals(from: LogDate, to: LogDate): Promise<Meal[]>;
+  getMeals(from: LogDate, to: LogDate, withItems?: boolean): Promise<Meal[]>;
+  /** Calories and meal count per day, a light read for rings and streaks. */
+  getDailyTotals(from: LogDate, to: LogDate): Promise<DailyTotal[]>;
   /** All weigh-ins, oldest first. */
   getWeightLogs(): Promise<WeightLog[]>;
   /** Millilitres of water per log date, for dates that have any. */

@@ -1,11 +1,18 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { parseSyncPayload, type SyncError } from "@/lib/health";
+import { clientKey, withinLimit } from "@/lib/rate-limit";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 
 // A Shortcut is short on patience; the database call is quick.
 export const maxDuration = 15;
 
-const MESSAGES: Record<SyncError | "missing_token" | "invalid_token" | "not_allowed" | "invalid_value" | "unavailable", string> = {
+// Keys look like snp_ then 64 hex characters. Anything else cannot be real, so skip the database.
+const KEY_SHAPE = /^snp_[0-9a-f]{64}$/;
+const MAX_BODY_BYTES = 100_000;
+
+const MESSAGES: Record<SyncError | "too_many_requests" | "too_large" | "missing_token" | "invalid_token" | "not_allowed" | "invalid_value" | "unavailable", string> = {
+  too_many_requests: "Too many attempts. Wait a few minutes and try again.",
+  too_large: "That request is too large.",
   missing_token: "Send your key as: Authorization: Bearer <key>.",
   invalid_token: "That key isn't valid. Make a new one in Settings, Apple Health.",
   not_allowed: "This account isn't allowed to use the app.",
@@ -19,7 +26,8 @@ const MESSAGES: Record<SyncError | "missing_token" | "invalid_token" | "not_allo
 };
 
 function respond(error: keyof typeof MESSAGES, status: number) {
-  return NextResponse.json({ ok: false, error, message: MESSAGES[error] }, { status });
+  const headers = status === 429 ? { "Retry-After": "300" } : undefined;
+  return NextResponse.json({ ok: false, error, message: MESSAGES[error] }, { status, headers });
 }
 
 /**
@@ -28,9 +36,19 @@ function respond(error: keyof typeof MESSAGES, status: number) {
  * (and that the person is still allowed) before writing anything.
  */
 export async function POST(request: NextRequest) {
+  const caller = clientKey(request.headers);
+  // A real shortcut sends a few requests a day, so these limits are generous but stop floods.
+  if (!withinLimit(`sync:${caller}`, 30, 60_000)) return respond("too_many_requests", 429);
+  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return respond("too_large", 413);
+
   const header = request.headers.get("authorization") ?? "";
   const token = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
   if (!token) return respond("missing_token", 401);
+  // Bad keys count against a tighter limit, since only an attacker sends them repeatedly.
+  if (!KEY_SHAPE.test(token)) {
+    if (!withinLimit(`sync-bad:${caller}`, 8, 10 * 60_000)) return respond("too_many_requests", 429);
+    return respond("invalid_token", 401);
+  }
 
   let body: unknown;
   try {
@@ -61,7 +79,10 @@ export async function POST(request: NextRequest) {
   const result = (await response.json().catch(() => null)) as { ok?: boolean; error?: string; workouts?: number } | null;
   if (!result?.ok) {
     const error = result?.error;
-    if (error === "invalid_token") return respond("invalid_token", 401);
+    if (error === "invalid_token") {
+      if (!withinLimit(`sync-bad:${caller}`, 8, 10 * 60_000)) return respond("too_many_requests", 429);
+      return respond("invalid_token", 401);
+    }
     if (error === "not_allowed") return respond("not_allowed", 403);
     if (error === "invalid_date" || error === "invalid_value") return respond(error, 400);
     return respond("unavailable", 502);

@@ -19,6 +19,8 @@ export function MealThumb({ meal, className }: { meal: Meal; className?: string 
       <img
         src={meal.imageUrl}
         alt=""
+        loading="lazy"
+        decoding="async"
         className={cn("size-14 shrink-0 rounded-2xl object-cover", className?.includes("size-16") && "size-16")}
       />
     );
