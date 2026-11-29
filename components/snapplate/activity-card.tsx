@@ -1,5 +1,6 @@
-import { Flame, Footprints } from "lucide-react";
+import { Flame, Footprints, RefreshCw } from "lucide-react";
 import { formatNumber } from "@/lib/format";
+import { RUN_SHORTCUT_URL } from "@/lib/health-shortcut";
 
 /** Steps and active calories for the day (from Apple Health through the Shortcut). */
 export function ActivityCard({
@@ -7,11 +8,14 @@ export function ActivityCard({
   activeKcal,
   stepGoal,
   hasData,
+  canSync,
 }: {
   steps: number;
   activeKcal: number;
   stepGoal: number;
   hasData: boolean;
+  /** Show the Sync button (the shortcut always syncs today, so only on today). */
+  canSync: boolean;
 }) {
   const pct = stepGoal > 0 ? Math.min(100, (steps / stepGoal) * 100) : 0;
 
@@ -44,6 +48,15 @@ export function ActivityCard({
           No steps yet. Connect Apple Health in Settings to see them here.
         </p>
       )}
+      {canSync ? (
+        <a
+          href={RUN_SHORTCUT_URL}
+          className="mt-auto flex h-10 items-center justify-center gap-1.5 rounded-xl bg-background text-sm font-semibold transition-colors active:bg-border"
+        >
+          <RefreshCw className="size-4" aria-hidden />
+          Sync
+        </a>
+      ) : null}
     </div>
   );
 }

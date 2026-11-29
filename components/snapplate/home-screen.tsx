@@ -191,6 +191,7 @@ export function HomeScreen() {
           activeKcal={burnedTotal}
           stepGoal={profile.stepGoal}
           hasData={activity !== undefined || burnedTotal > 0}
+          canSync={date === today}
         />
         <WaterCard ml={waterMl} canAdd={date === today} />
       </section>
